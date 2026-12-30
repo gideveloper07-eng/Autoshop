@@ -1,0 +1,583 @@
+"use strict";
+
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const express = require("express");
+const jwt = require("jsonwebtoken");
+const multer = require("multer");
+const sql = require("mssql");
+const openPool = require("../utils/dynamicPoolManager");
+
+const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
+});
+
+const SP_ACTIONS = {
+  "get-enquiry-list": { what: "getenq", response: "rows" },
+  "get-max-docket": { what: "maxid", response: "first" },
+  "get-branch-list": { what: "branch", aliases: { userId: "sp_733" }, response: "rows" },
+  "get-state-list": { what: "state", response: "rows" },
+  "get-city-list": { what: "city", aliases: { state: "sp_859" }, response: "rows" },
+  "get-area-list": { what: "area", aliases: { city: "sp_742" }, response: "rows" },
+  "get-area-zip": { what: "areazip", aliases: { area: "sp_743" }, response: "data" },
+  "get-enquiry-data": { what: "getenqdata", aliases: { enqno: "sp_909" }, response: "data" },
+  "save-docket-p1": { what: "insert_p1", response: "first" },
+  grid: { what: "grid", response: "rows" },
+  search: { what: "SearchByAlphabet", aliases: { search: "sp_740" }, response: "rows" },
+  "get-sc-hierarchy": { what: "sc", aliases: { scUnq: "sp_756" }, response: "first" },
+  "get-model-list": { what: "Model", response: "rows" },
+  "get-variant-list": {
+    what: "new_variant",
+    aliases: { model: "sp_749", fuel: "sp_762" },
+    response: "rows",
+  },
+  "get-color-list": { what: "new_color", aliases: { model: "sp_749" }, response: "rows" },
+  "get-sp-code": { what: "getspcode", aliases: { variant: "sp_732" }, response: "first" },
+  "get-source-list": { what: "source", response: "rows" },
+  "get-hpn-list": { what: "drophpndata", response: "rows" },
+  "get-hpn-branch-list": {
+    what: "branchhpndata",
+    aliases: { hpn: "sp_775" },
+    response: "rows",
+  },
+  "get-scheme-amount": {
+    what: "Scheme_Amount",
+    aliases: {
+      model: "sp_548",
+      variant: "sp_54_4",
+      schemeType: "sp_555",
+      schemeId: "sp_542",
+    },
+    response: "first",
+  },
+  "get-variant-details": {
+    what: "variantdetails",
+    aliases: {
+      variant: "sp_750",
+      color: "sp_751",
+      docketDate: "sp_737",
+      fuel: "sp_762",
+      state: "sp_859",
+      rtoCity: "sp_839",
+      vehicleOwnStatus: "sp_vehicle_status",
+    },
+    response: "first",
+  },
+  "save-docket-p2": { what: "update_p2", response: "first" },
+  "save-scheme-child": { what: "addschemetochild", response: "first" },
+  "get-insurance-company": { what: "inscmpydata", response: "rows" },
+  "get-insurance-calculation": {
+    what: "inscmpycalculation",
+    aliases: { company: "sp_911", date: "sp_737" },
+    response: "dataRows",
+  },
+  "rto-calculation": {
+    what: "rtocalculation",
+    aliases: {
+      bookingDate: "sp_467",
+      exshowroom: "sp_786",
+      vehiclecc: "sp_20_28",
+      rtotype: "rtotype",
+      rtostate: "sp_82_3_1",
+    },
+    response: "dataRows",
+  },
+  "save-docket-p3": { what: "update_p3", response: "first" },
+  "get-package-list": { what: "Package", aliases: { model: "sp_749" }, response: "rows" },
+  "get-package-detail": {
+    what: "Package_deatil",
+    aliases: { packageId: "sp_767" },
+    response: "rows",
+  },
+  "get-category-list": { what: "CATEGORY", response: "rows" },
+  "get-partname-list": {
+    what: "partname_list",
+    aliases: { category: "category" },
+    response: "rows",
+  },
+  "get-part-detail": {
+    what: "part_detail",
+    aliases: { partunq: "partunq" },
+    response: "first",
+  },
+  warranty: {
+    what: "warranty",
+    aliases: { variantunq: "sp_750", date: "sp_737" },
+    response: "rows",
+  },
+  "warranty-amount": {
+    what: "warranty_amt",
+    aliases: { variantunq: "sp_750", warrantyunq: "sp_847" },
+    response: "first",
+  },
+  "sot-amc": {
+    what: "sot_amc",
+    aliases: { variantunq: "sp_750", date: "sp_737" },
+    response: "rows",
+  },
+  "sot-amc-amount": {
+    what: "sot_amc_amt",
+    aliases: { variantunq: "sp_750", sotunq: "sp_862" },
+    response: "first",
+  },
+  other: { what: "other", response: "result" },
+  "save-docket-p5": { what: "update_p5", response: "first" },
+  "save-docket-p6": { what: "update_p6", response: "first" },
+  edit: { what: "edit", response: "data" },
+  "edit-scheme": {
+    what: "editscheme",
+    aliases: { sp_732: "sp_73_3_1" },
+    response: "rows",
+  },
+  "update-docket-p1": { what: "update_p1", response: "first" },
+  approve: { what: "approve", response: "first" },
+  view: { what: "View", response: "data" },
+  "view-scheme": {
+    what: "viewscheme",
+    aliases: { sp_732: "sp_73_3_1" },
+    response: "rows",
+  },
+  "send-whatsapp": { what: "pdf_msg", response: "first" },
+  reject: { what: "rejection", response: "first" },
+  "send-mail": { what: "mail_msg", response: "first" },
+};
+
+const LONG_SP_FIELDS = new Set(["sp_741", "sp_753", "sp_754", "sp_755", "sp_878"]);
+
+function decodeToken(req) {
+  const authorization = req.headers.authorization;
+  if (!authorization || !authorization.startsWith("Bearer ")) return null;
+  try {
+    return jwt.verify(authorization.slice(7), process.env.JWT_SECRET);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeText(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "object") return "";
+  return String(value).trim();
+}
+
+function getDatabaseName(decoded) {
+  return normalizeText(decoded.currentDatabase || decoded.database);
+}
+
+async function getRequestContext(req, res) {
+  const decoded = decodeToken(req);
+  if (!decoded) {
+    res.status(401).json({ success: false, message: "Unauthorized" });
+    return null;
+  }
+  const databaseName = getDatabaseName(decoded);
+  if (!databaseName) {
+    res.status(400).json({
+      success: false,
+      message: "Database not found in token.",
+    });
+    return null;
+  }
+  return { decoded, pool: await openPool(databaseName) };
+}
+
+function createDocketRequest(pool, what, body, aliases = {}) {
+  const request = pool
+    .request()
+    .input("prefix", sql.NVarChar(50), "rh_")
+    .input("what", sql.NVarChar(50), what)
+    .input("pageno", sql.NVarChar(50), normalizeText(body.pageno));
+
+  const parameters = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (/^sp_\d+(?:_\d+)*$/i.test(key)) parameters[key.toLowerCase()] = value;
+  }
+  for (const [bodyKey, spKey] of Object.entries(aliases)) {
+    if (body[bodyKey] !== undefined) parameters[spKey.toLowerCase()] = body[bodyKey];
+  }
+
+  if (what === "insert_p1" && !parameters.sp_733) {
+    parameters.sp_733 = body.userId || "";
+  }
+  if (what === "insert_p1" && !parameters.sp_734) {
+    parameters.sp_734 = "";
+  }
+  if (what === "insert_p1" && !parameters.sp_735) {
+    parameters.sp_735 = "";
+  }
+
+  for (const [name, value] of Object.entries(parameters)) {
+    const type = LONG_SP_FIELDS.has(name)
+      ? sql.NVarChar(sql.MAX)
+      : name === "alphabet" || name === "partunq" || name === "category" || name === "rtotype"
+        ? sql.NVarChar(100)
+        : sql.NVarChar(50);
+    request.input(name, type, normalizeText(value));
+  }
+  return request;
+}
+
+function formatResult(action, mode, result) {
+  const rows = result.recordset || [];
+  const first = rows[0] || null;
+  switch (mode) {
+    case "first":
+      return first || {};
+    case "data":
+      return { data: first };
+    case "dataRows":
+      return { data: rows };
+    case "result":
+      return { err: first?.err ?? "0", msg: first?.msg ?? "", result: rows };
+    default:
+      return rows;
+  }
+}
+
+router.post("/city/insert", async (req, res) => {
+  const decoded = decodeToken(req);
+  if (!decoded) return res.status(401).json({ success: false, message: "Unauthorized" });
+  const databaseName = getDatabaseName(decoded);
+  if (!databaseName) {
+    return res.status(400).json({ success: false, message: "Database not found in token." });
+  }
+
+  const state = normalizeText(req.body.state).toUpperCase();
+  const city = normalizeText(req.body.city).toUpperCase();
+  if (!state || !city) {
+    return res.status(400).json({ success: false, message: "State and city are required." });
+  }
+
+  try {
+    const pool = await openPool(databaseName);
+    const result = await pool
+      .request()
+      .input("prefix", sql.NVarChar(50), "rh_")
+      .input("what", sql.NVarChar(15), "insert")
+      .input("sp_571", sql.NVarChar(50), "")
+      .input("sp_572", sql.NVarChar(50), "")
+      .input("sp_573", sql.NVarChar(50), decoded.userId || "")
+      .input("sp_574", sql.NVarChar(50), "")
+      .input("sp_575", sql.NVarChar(50), "")
+      .input("sp_576", sql.NVarChar(50), "")
+      .input("sp_577", sql.NVarChar(50), state)
+      .input("sp_578", sql.NVarChar(50), city)
+      .input("pageno", sql.NVarChar(50), "")
+      .input("Err", sql.NVarChar(50), "0")
+      .execute("A_SP_FOR_CityMaster");
+    const err = normalizeText(result.recordset?.[0]?.err ?? result.recordset?.[0]?.Err);
+    if (err && err !== "0" && !err.toLowerCase().startsWith("save")) {
+      return res.status(400).json({ success: false, message: err });
+    }
+    return res.json({ success: true, message: "City added." });
+  } catch (error) {
+    console.error("BOOKING DOCKET CITY INSERT ERROR:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to add city." });
+  }
+});
+
+router.post("/area/insert", async (req, res) => {
+  const decoded = decodeToken(req);
+  if (!decoded) return res.status(401).json({ success: false, message: "Unauthorized" });
+  const databaseName = getDatabaseName(decoded);
+  if (!databaseName) {
+    return res.status(400).json({ success: false, message: "Database not found in token." });
+  }
+
+  const area = normalizeText(req.body.area).toUpperCase();
+  if (!area || !normalizeText(req.body.city)) {
+    return res.status(400).json({ success: false, message: "City and area are required." });
+  }
+  try {
+    const pool = await openPool(databaseName);
+    const result = await pool
+      .request()
+      .input("prefix", sql.NVarChar(50), "rh_")
+      .input("what", sql.NVarChar(20), "insert")
+      .input("sp_151", sql.NVarChar(50), "")
+      .input("sp_152", sql.NVarChar(50), "")
+      .input("sp_153", sql.NVarChar(50), decoded.userId || "")
+      .input("sp_154", sql.NVarChar(50), "")
+      .input("sp_155", sql.NVarChar(50), "")
+      .input("sp_156", sql.NVarChar(50), "")
+      .input("sp_157", sql.NVarChar(50), area)
+      .input("sp_158", sql.NVarChar(50), normalizeText(req.body.zip))
+      .input("SP_159", sql.NVarChar(50), "")
+      .input("SP_160", sql.NVarChar(50), "")
+      .input("sp_161", sql.NVarChar(50), normalizeText(req.body.city))
+      .input("likeclause", sql.NVarChar(50), "")
+      .input("pageno", sql.NVarChar(50), "")
+      .input("Err", sql.NVarChar(50), "0")
+      .execute("A_SP_FOR_AreaMaster");
+    const err = normalizeText(result.recordset?.[0]?.err ?? result.recordset?.[0]?.Err);
+    if (err && err !== "0" && !err.toLowerCase().startsWith("save")) {
+      return res.status(400).json({ success: false, message: err });
+    }
+    return res.json({ success: true, message: "Area added." });
+  } catch (error) {
+    console.error("BOOKING DOCKET AREA INSERT ERROR:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to add area." });
+  }
+});
+
+router.post("/get-sc-list", async (req, res) => {
+  try {
+    const context = await getRequestContext(req, res);
+    if (!context) return;
+    const result = await context.pool.request().query(`
+      SELECT mcm_14 AS value, mcm_15 AS label
+      FROM rh_mcm_1
+      WHERE mcm_39 = 'SC'
+      ORDER BY mcm_36
+    `);
+    return res.json(result.recordset || []);
+  } catch (error) {
+    console.error("BOOKING DOCKET SALES CONSULTANTS ERROR:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load sales consultants.",
+    });
+  }
+});
+
+router.post("/get-scheme-type-list", async (req, res) => {
+  try {
+    const context = await getRequestContext(req, res);
+    if (!context) return;
+    const result = await context.pool
+      .request()
+      .input("model", sql.NVarChar(100), normalizeText(req.body.model))
+      .query(`
+        SELECT DISTINCT sp_555 AS value, sp_555 AS label
+        FROM rh_sp_54
+        WHERE sp_555 IS NOT NULL AND sp_548 = @model
+        ORDER BY sp_555
+      `);
+    return res.json(result.recordset || []);
+  } catch (error) {
+    console.error("BOOKING DOCKET SCHEME TYPES ERROR:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load scheme types.",
+    });
+  }
+});
+
+router.post("/get-scheme-name-list", async (req, res) => {
+  try {
+    const context = await getRequestContext(req, res);
+    if (!context) return;
+    const result = await context.pool
+      .request()
+      .input("schemeType", sql.NVarChar(100), normalizeText(req.body.schemeType))
+      .input("model", sql.NVarChar(100), normalizeText(req.body.model))
+      .query(`
+        SELECT sp_542 AS value, sp_553 AS label
+        FROM rh_sp_54
+        WHERE sp_555 = @schemeType AND sp_548 = @model
+        ORDER BY sp_553
+      `);
+    return res.json(result.recordset || []);
+  } catch (error) {
+    console.error("BOOKING DOCKET SCHEME NAMES ERROR:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load scheme names.",
+    });
+  }
+});
+
+router.post("/save-docket-p4", async (req, res) => {
+  const context = await getRequestContext(req, res);
+  if (!context) return;
+  const docketId = normalizeText(req.body.sp_905);
+  if (!docketId) {
+    return res.status(400).json({ err: "1", msg: "Docket ID is required." });
+  }
+  const rows = Array.isArray(req.body.grid) ? req.body.grid : [];
+  const transaction = new sql.Transaction(context.pool);
+  let transactionStarted = false;
+  try {
+    await transaction.begin();
+    transactionStarted = true;
+    const updateResult = await createDocketRequest(
+      transaction,
+      "update_p4",
+      {
+        sp_905: docketId,
+        sp_752: req.body.pkgprice,
+        sp_841: req.body.pkg_package,
+        sp_842: req.body.pkg_amt,
+        sp_844: req.body.pkg_discamt,
+        sp_845: req.body.pkg_totalamt,
+        sp_846: req.body.oth_pkg_tbamt || 0,
+      },
+    ).execute("A_SP_FOR_Docket_Mod");
+    const updateError = normalizeText(
+      updateResult.recordset?.[0]?.err ?? updateResult.recordset?.[0]?.Err,
+    );
+    if (updateError && updateError !== "0") {
+      throw new Error(updateError);
+    }
+
+    await new sql.Request(transaction)
+      .input("docketId", sql.NVarChar(50), docketId)
+      .query(
+        "DELETE FROM rh_sp_73_2_child WHERE sp_73_2_1 = @docketId",
+      );
+
+    for (const row of rows) {
+      await createDocketRequest(
+        transaction,
+        "ins_child2",
+        {
+          sp_73_2_1: docketId,
+          sp_73_2_3: row.partunq,
+          sp_73_2_4: row.qty,
+          sp_73_2_5: row.mrp,
+          sp_73_2_6: row.total,
+        },
+      ).execute("A_SP_FOR_Docket_Mod");
+    }
+
+    await transaction.commit();
+    return res.json({ err: "0", msg: "Accessories saved." });
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await transaction.rollback();
+      } catch (rollbackError) {
+        console.error("BOOKING DOCKET P4 ROLLBACK ERROR:", rollbackError.message);
+      }
+    }
+    console.error("BOOKING DOCKET P4 SAVE ERROR:", error.message);
+    return res.status(500).json({ err: "1", msg: "Unable to save accessories." });
+  }
+});
+
+async function loadDocketAccessories(pool, docketId) {
+  const [mainResult, childResult] = await Promise.all([
+    pool
+      .request()
+      .input("docketId", sql.NVarChar(50), docketId)
+      .query(`
+        SELECT TOP 1
+          sp_841 AS pkg_package,
+          sp_842 AS pkg_amt,
+          sp_844 AS pkg_discamt,
+          sp_845 AS pkg_totalamt,
+          sp_846 AS oth_pkg_tbamt
+        FROM rh_sp_73
+        WHERE sp_732 = @docketId
+      `),
+    pool
+      .request()
+      .input("docketId", sql.NVarChar(50), docketId)
+      .query(`
+        SELECT
+          sp_73_2_2 AS partunq,
+          sp_73_2_3 AS partno,
+          sp_73_2_4 AS qty,
+          sp_73_2_5 AS mrp,
+          sp_73_2_6 AS total
+        FROM rh_sp_73_2_child
+        WHERE sp_73_2_1 = @docketId
+        ORDER BY sp_73_2_3
+      `),
+  ]);
+  return {
+    data: mainResult.recordset?.[0] || {},
+    grid: childResult.recordset || [],
+  };
+}
+
+for (const action of ["edit-p4", "view-p4"]) {
+  router.post(`/${action}`, async (req, res) => {
+    try {
+      const context = await getRequestContext(req, res);
+      if (!context) return;
+      const docketId = normalizeText(req.body.sp_732);
+      if (!docketId) {
+        return res.status(400).json({ err: "1", msg: "Docket ID is required." });
+      }
+      const data = await loadDocketAccessories(context.pool, docketId);
+      return res.json({ err: "0", ...data });
+    } catch (error) {
+      console.error(`BOOKING DOCKET ${action.toUpperCase()} ERROR:`, error.message);
+      return res.status(500).json({
+        err: "1",
+        msg: "Unable to load docket accessories.",
+      });
+    }
+  });
+}
+
+router.post("/upload-file", upload.single("file"), async (req, res) => {
+  if (!decodeToken(req)) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  }
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: "A file is required." });
+  }
+
+  const directoryByType = {
+    aadhaar: "aadhaar",
+    pan: "pan",
+    gst: "gst",
+    commitment: "commitment",
+  };
+  const subdirectory = directoryByType[normalizeText(req.body.docType).toLowerCase()] || "others";
+  const uploadDirectory = path.join(__dirname, "..", "uploads", "booking-docket-files", subdirectory);
+  const extension = path.extname(path.basename(req.file.originalname)).slice(0, 16);
+  const filename = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}${extension}`;
+  const filePath = path.join(uploadDirectory, filename);
+
+  try {
+    await fs.promises.mkdir(uploadDirectory, { recursive: true });
+    await fs.promises.writeFile(filePath, req.file.buffer, { flag: "wx" });
+    return res.json({
+      err: "0",
+      filePath: `/uploads/booking-docket-files/${subdirectory}/${filename}`,
+      originalName: path.basename(req.file.originalname),
+    });
+  } catch (error) {
+    console.error("BOOKING DOCKET FILE UPLOAD ERROR:", error.message);
+    return res.status(500).json({ success: false, message: "File upload failed." });
+  }
+});
+
+router.post("/:action", async (req, res) => {
+  const decoded = decodeToken(req);
+  if (!decoded) return res.status(401).json({ success: false, message: "Unauthorized" });
+  const databaseName = getDatabaseName(decoded);
+  if (!databaseName) {
+    return res.status(400).json({ success: false, message: "Database not found in token." });
+  }
+  const action = req.params.action;
+  const operation = SP_ACTIONS[action];
+  if (!operation) {
+    return res.status(404).json({ success: false, message: "Unknown docket operation." });
+  }
+
+  try {
+    const pool = await openPool(databaseName);
+    const result = await createDocketRequest(
+      pool,
+      operation.what,
+      { ...req.body, userId: decoded.userId || "" },
+      operation.aliases,
+    ).execute("A_SP_FOR_Docket_Mod");
+    return res.json(formatResult(action, operation.response, result));
+  } catch (error) {
+    console.error(`BOOKING DOCKET ${action.toUpperCase()} ERROR:`, error.message);
+    return res.status(500).json({
+      success: false,
+      message: `Unable to complete docket operation: ${action}.`,
+    });
+  }
+});
+
+module.exports = router;

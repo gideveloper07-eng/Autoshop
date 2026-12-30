@@ -10,7 +10,7 @@ const {
   logoutUser,
   switchDatabase,
 } = require("../controllers/authController");
-
+const { createBookingDocketLaunch } = require('../controllers/bookingDocketController');
 const { decodeToken, verifyToken } = require("../middleware/authMiddleware");
 const openPool = require("../utils/dynamicPoolManager");
 // async function openPool(databaseName) {
@@ -53,6 +53,7 @@ router.post("/switch-database", verifyToken, switchDatabase);
 router.post("/register", registerUser);
 router.post("/login", loginUser);
 router.post("/logout", logoutUser);
+router.post('/booking-docket-launch', verifyToken, createBookingDocketLaunch);
 
 router.post("/save-fcm-token", async (req, res) => {
   let pool;

@@ -24,6 +24,7 @@ const chatRoutes = require("./routes/chatRoutes");
 const aiRoutes = require("./routes/aiRoutes");
 const vehicleAllocationRoutes = require("./routes/vehicleAllocationRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
+const bookingDocketRoutes = require("./routes/bookingDocketRoutes");
 const appPermissionRoutes = require("./routes/appPermissionRoutes");
 
 const { initializeAI } = require("./services/aiInitializer");
@@ -57,6 +58,7 @@ app.use("/api/chat", chatRoutes);
 app.use("/api/group", groupRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/vehicle-allocation", vehicleAllocationRoutes);
+app.use("/api/booking-docket", bookingDocketRoutes);
 app.use("/api/booking", bookingRoutes);
 app.use("/api/app-permissions", appPermissionRoutes);
 app.use("/api/finance", require("./routes/financeRoutes"));
