@@ -53,7 +53,7 @@ const SP_ACTIONS = {
   "get-sc-hierarchy": {
     what: "sc",
     aliases: { scUnq: "sp_756" },
-    response: "first",
+    response: "scHierarchy",
   },
   "get-variant-list": {
     what: "new_variant",
@@ -361,6 +361,31 @@ function formatResult(action, mode, result) {
     case "dataRows":
       return { data: rows };
 
+    case "scHierarchy": {
+      const recordsets = result.recordsets || [];
+      const valueAt = (index, key) => {
+        const row = recordsets[index]?.[0];
+        if (!row) return "";
+
+        const entry = Object.entries(row).find(
+          ([name]) => name.toLowerCase() === key.toLowerCase(),
+        );
+        return normalizeText(entry?.[1]);
+      };
+
+      const manager = valueAt(3, "HEAD");
+      return {
+        err: "0",
+        sc: valueAt(1, "sc"),
+        tl: valueAt(2, "tl"),
+        head: manager,
+        manager,
+        tlunq: valueAt(4, "tlunq"),
+        headunq: valueAt(5, "headunq"),
+        Level: valueAt(6, "Level"),
+      };
+    }
+
     case "result":
       return {
         err: first?.err ?? "0",
@@ -620,7 +645,8 @@ router.post("/get-sc-list", async (req, res) => {
         mcm_14 AS value,
         mcm_15 AS label
       FROM rh_mcm_1
-          ORDER BY mcm_15 asc
+      WHERE mcm_39 = 'SC'
+      ORDER BY mcm_15 ASC
     `);
 
     console.log("SC LIST DATABASE:", context.pool.config.database);
