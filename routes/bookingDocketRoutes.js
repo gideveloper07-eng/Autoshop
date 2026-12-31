@@ -180,6 +180,11 @@ const LONG_SP_FIELDS = new Set([
   "sp_754",
   "sp_755",
   "sp_878",
+  "sp_770",
+  "sp_869",
+  "sp_771",
+  "sp_897",
+  "sp_934",
 ]);
 
 function decodeToken(req) {
