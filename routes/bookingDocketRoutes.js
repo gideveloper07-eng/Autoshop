@@ -258,16 +258,24 @@ function createDocketRequest(pool, what, body, aliases = {}) {
   }
 
   for (const [name, value] of Object.entries(parameters)) {
-    const type = LONG_SP_FIELDS.has(name)
-      ? sql.NVarChar(sql.MAX)
-      : name === "alphabet" ||
-          name === "partunq" ||
-          name === "category" ||
-          name === "rtotype"
-        ? sql.NVarChar(100)
-        : sql.NVarChar(50);
+    const textValue = normalizeText(value);
 
-    request.input(name, type, normalizeText(value));
+    // Document paths and other potentially long text fields
+    // must use NVARCHAR(MAX).
+    const longFields = ["sp_770", "sp_869", "sp_771", "sp_897"];
+
+    const type = longFields.includes(name)
+      ? sql.NVarChar(sql.MAX)
+      : LONG_SP_FIELDS.has(name)
+        ? sql.NVarChar(sql.MAX)
+        : name === "alphabet" ||
+            name === "partunq" ||
+            name === "category" ||
+            name === "rtotype"
+          ? sql.NVarChar(100)
+          : sql.NVarChar(50);
+
+    request.input(name, type, textValue);
   }
 
   return request;
