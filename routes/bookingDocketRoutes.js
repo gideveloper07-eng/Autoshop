@@ -645,7 +645,6 @@ router.post("/get-sc-list", async (req, res) => {
         mcm_14 AS value,
         mcm_15 AS label
       FROM rh_mcm_1
-      WHERE mcm_39 = 'SC'
       ORDER BY mcm_15 ASC
     `);
 
