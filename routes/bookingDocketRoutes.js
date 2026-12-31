@@ -610,7 +610,6 @@ router.post("/get-part-detail", async (req, res) => {
   }
 });
 
-
 router.post("/get-sc-list", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
@@ -621,34 +620,23 @@ router.post("/get-sc-list", async (req, res) => {
         mcm_14 AS value,
         mcm_15 AS label
       FROM rh_mcm_1
-      ORDER BY mcm_36
+          ORDER BY mcm_15 asc
     `);
 
-    console.log(
-      "SC LIST DATABASE:",
-      context.pool.config.database
-    );
+    console.log("SC LIST DATABASE:", context.pool.config.database);
 
-    console.log(
-      "SC LIST TOTAL RECORDS:",
-      result.recordset?.length || 0
-    );
+    console.log("SC LIST TOTAL RECORDS:", result.recordset?.length || 0);
 
     return res.json(result.recordset || []);
-
   } catch (error) {
-    console.error(
-      "BOOKING DOCKET SALES CONSULTANTS ERROR:",
-      error
-    );
+    console.error("BOOKING DOCKET SALES CONSULTANTS ERROR:", error);
 
     return res.status(500).json({
       success: false,
-      message: error.message
+      message: error.message,
     });
   }
 });
-
 
 router.post("/get-scheme-type-list", async (req, res) => {
   try {
