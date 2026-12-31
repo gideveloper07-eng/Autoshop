@@ -860,12 +860,7 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
   const subdirectory =
     directoryByType[normalizeText(req.body.docType).toLowerCase()] || "o";
 
-  const uploadDirectory = path.join(
-    __dirname,
-    "..",
-    "uploads",
-    subdirectory,
-  );
+  const uploadDirectory = path.join(__dirname, "..", "uploads", subdirectory);
 
   const extension = path
     .extname(path.basename(req.file.originalname))
