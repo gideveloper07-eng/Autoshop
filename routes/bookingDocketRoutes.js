@@ -301,6 +301,13 @@ function createDocketRequest(pool, what, body, aliases = {}) {
     parameters.sp_735 = "";
   }
 
+  if (
+    ["insert_p1", "update_p1"].includes(what) &&
+    !normalizeText(parameters.sp_759)
+  ) {
+    parameters.sp_759 = parameters.sp_740 || "";
+  }
+
   for (const [name, value] of Object.entries(parameters)) {
     const textValue = normalizeText(value);
 
