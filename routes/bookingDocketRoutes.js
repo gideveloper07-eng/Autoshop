@@ -180,9 +180,6 @@ const LONG_SP_FIELDS = new Set([
   "sp_754",
   "sp_755",
   "sp_878",
-  "sp_770",
-  "sp_869",
-  "sp_771",
   "sp_897",
   "sp_934",
 ]);
@@ -271,7 +268,7 @@ function createDocketRequest(pool, what, body, aliases = {}) {
       case "sp_770":
       case "sp_869":
       case "sp_771":
-        type = sql.NVarChar(100);
+        type = sql.NVarChar(50);
         break;
 
       case "sp_897":
@@ -799,20 +796,19 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
   }
 
   const directoryByType = {
-    aadhaar: "aadhaar",
-    pan: "pan",
-    gst: "gst",
-    commitment: "commitment",
+    aadhaar: "a",
+    pan: "p",
+    gst: "g",
+    commitment: "c",
   };
 
   const subdirectory =
-    directoryByType[normalizeText(req.body.docType).toLowerCase()] || "others";
+    directoryByType[normalizeText(req.body.docType).toLowerCase()] || "o";
 
   const uploadDirectory = path.join(
     __dirname,
     "..",
     "uploads",
-    "booking-docket-files",
     subdirectory,
   );
 
@@ -820,7 +816,7 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
     .extname(path.basename(req.file.originalname))
     .slice(0, 16);
 
-  const filename = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}${extension}`;
+  const filename = `${Date.now().toString(36)}-${crypto.randomBytes(6).toString("hex")}${extension}`;
   const filePath = path.join(uploadDirectory, filename);
 
   try {
@@ -832,7 +828,7 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
 
     return res.json({
       err: "0",
-      filePath: `/uploads/booking-docket-files/${subdirectory}/${filename}`,
+      filePath: `/uploads/${subdirectory}/${filename}`,
       originalName: path.basename(req.file.originalname),
     });
   } catch (error) {
