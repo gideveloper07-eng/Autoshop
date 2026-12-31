@@ -184,6 +184,15 @@ const LONG_SP_FIELDS = new Set([
   "sp_934",
 ]);
 
+const SQL_DATE_FIELDS = new Set(["sp_737", "sp_760", "sp_766", "sp_767"]);
+
+class InvalidDocketDateError extends Error {
+  constructor(field) {
+    super(`Invalid ${field} date. Use DD/MM/YYYY.`);
+    this.name = "InvalidDocketDateError";
+  }
+}
+
 function decodeToken(req) {
   const authorization = req.headers.authorization;
   if (!authorization || !authorization.startsWith("Bearer ")) return null;
@@ -199,6 +208,39 @@ function normalizeText(value) {
   if (value === null || value === undefined) return "";
   if (typeof value === "object") return "";
   return String(value).trim();
+}
+
+function normalizeSqlDate(value, field) {
+  const text = normalizeText(value);
+  if (!text) return text;
+
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  const localMatch = /^(\d{2})[/-](\d{2})[/-](\d{4})$/.exec(text);
+  const year = Number(isoMatch ? isoMatch[1] : localMatch?.[3]);
+  const month = Number(isoMatch ? isoMatch[2] : localMatch?.[2]);
+  const day = Number(isoMatch ? isoMatch[3] : localMatch?.[1]);
+
+  if (
+    (!isoMatch && !localMatch) ||
+    year < 1 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    throw new InvalidDocketDateError(field);
+  }
+
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() + 1 !== month ||
+    date.getUTCDate() !== day
+  ) {
+    throw new InvalidDocketDateError(field);
+  }
+
+  return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${String(year).padStart(4, "0")}`;
 }
 
 function getDatabaseName(decoded) {
@@ -286,7 +328,13 @@ function createDocketRequest(pool, what, body, aliases = {}) {
             : sql.NVarChar(50);
     }
 
-    request.input(name, type, textValue);
+    request.input(
+      name,
+      type,
+      SQL_DATE_FIELDS.has(name.toLowerCase())
+        ? normalizeSqlDate(textValue, name)
+        : textValue,
+    );
   }
 
   return request;
@@ -946,6 +994,13 @@ router.post("/:action", async (req, res) => {
 
     return res.json(formatResult(action, operation.response, result));
   } catch (error) {
+    if (error instanceof InvalidDocketDateError) {
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     console.error(
       `BOOKING DOCKET ${action.toUpperCase()} ERROR:`,
       error.message,
