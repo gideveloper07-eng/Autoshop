@@ -185,6 +185,7 @@ const LONG_SP_FIELDS = new Set([
 function decodeToken(req) {
   const authorization = req.headers.authorization;
   if (!authorization || !authorization.startsWith("Bearer ")) return null;
+
   try {
     return jwt.verify(authorization.slice(7), process.env.JWT_SECRET);
   } catch {
@@ -204,11 +205,14 @@ function getDatabaseName(decoded) {
 
 async function getRequestContext(req, res) {
   const decoded = decodeToken(req);
+
   if (!decoded) {
     res.status(401).json({ success: false, message: "Unauthorized" });
     return null;
   }
+
   const databaseName = getDatabaseName(decoded);
+
   if (!databaseName) {
     res.status(400).json({
       success: false,
@@ -216,6 +220,7 @@ async function getRequestContext(req, res) {
     });
     return null;
   }
+
   return { decoded, pool: await openPool(databaseName) };
 }
 
@@ -227,20 +232,27 @@ function createDocketRequest(pool, what, body, aliases = {}) {
     .input("pageno", sql.NVarChar(50), normalizeText(body.pageno));
 
   const parameters = {};
+
   for (const [key, value] of Object.entries(body)) {
-    if (/^sp_\d+(?:_\d+)*$/i.test(key)) parameters[key.toLowerCase()] = value;
+    if (/^sp_\d+(?:_\d+)*$/i.test(key)) {
+      parameters[key.toLowerCase()] = value;
+    }
   }
+
   for (const [bodyKey, spKey] of Object.entries(aliases)) {
-    if (body[bodyKey] !== undefined)
+    if (body[bodyKey] !== undefined) {
       parameters[spKey.toLowerCase()] = body[bodyKey];
+    }
   }
 
   if (what === "insert_p1" && !parameters.sp_733) {
     parameters.sp_733 = body.userId || "";
   }
+
   if (what === "insert_p1" && !parameters.sp_734) {
     parameters.sp_734 = "";
   }
+
   if (what === "insert_p1" && !parameters.sp_735) {
     parameters.sp_735 = "";
   }
@@ -254,23 +266,34 @@ function createDocketRequest(pool, what, body, aliases = {}) {
           name === "rtotype"
         ? sql.NVarChar(100)
         : sql.NVarChar(50);
+
     request.input(name, type, normalizeText(value));
   }
+
   return request;
 }
 
 function formatResult(action, mode, result) {
   const rows = result.recordset || [];
   const first = rows[0] || null;
+
   switch (mode) {
     case "first":
       return first || {};
+
     case "data":
       return { data: first };
+
     case "dataRows":
       return { data: rows };
+
     case "result":
-      return { err: first?.err ?? "0", msg: first?.msg ?? "", result: rows };
+      return {
+        err: first?.err ?? "0",
+        msg: first?.msg ?? "",
+        result: rows,
+      };
+
     default:
       return rows;
   }
@@ -278,25 +301,36 @@ function formatResult(action, mode, result) {
 
 router.post("/city/insert", async (req, res) => {
   const decoded = decodeToken(req);
-  if (!decoded)
-    return res.status(401).json({ success: false, message: "Unauthorized" });
+
+  if (!decoded) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized",
+    });
+  }
+
   const databaseName = getDatabaseName(decoded);
+
   if (!databaseName) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Database not found in token." });
+    return res.status(400).json({
+      success: false,
+      message: "Database not found in token.",
+    });
   }
 
   const state = normalizeText(req.body.state).toUpperCase();
   const city = normalizeText(req.body.city).toUpperCase();
+
   if (!state || !city) {
-    return res
-      .status(400)
-      .json({ success: false, message: "State and city are required." });
+    return res.status(400).json({
+      success: false,
+      message: "State and city are required.",
+    });
   }
 
   try {
     const pool = await openPool(databaseName);
+
     const result = await pool
       .request()
       .input("prefix", sql.NVarChar(50), "rh_")
@@ -312,40 +346,57 @@ router.post("/city/insert", async (req, res) => {
       .input("pageno", sql.NVarChar(50), "")
       .input("Err", sql.NVarChar(50), "0")
       .execute("A_SP_FOR_CityMaster");
+
     const err = normalizeText(
       result.recordset?.[0]?.err ?? result.recordset?.[0]?.Err,
     );
+
     if (err && err !== "0" && !err.toLowerCase().startsWith("save")) {
       return res.status(400).json({ success: false, message: err });
     }
+
     return res.json({ success: true, message: "City added." });
   } catch (error) {
     console.error("BOOKING DOCKET CITY INSERT ERROR:", error.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "Unable to add city." });
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to add city.",
+    });
   }
 });
 
 router.post("/area/insert", async (req, res) => {
   const decoded = decodeToken(req);
-  if (!decoded)
-    return res.status(401).json({ success: false, message: "Unauthorized" });
+
+  if (!decoded) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized",
+    });
+  }
+
   const databaseName = getDatabaseName(decoded);
+
   if (!databaseName) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Database not found in token." });
+    return res.status(400).json({
+      success: false,
+      message: "Database not found in token.",
+    });
   }
 
   const area = normalizeText(req.body.area).toUpperCase();
+
   if (!area || !normalizeText(req.body.city)) {
-    return res
-      .status(400)
-      .json({ success: false, message: "City and area are required." });
+    return res.status(400).json({
+      success: false,
+      message: "City and area are required.",
+    });
   }
+
   try {
     const pool = await openPool(databaseName);
+
     const result = await pool
       .request()
       .input("prefix", sql.NVarChar(50), "rh_")
@@ -365,18 +416,23 @@ router.post("/area/insert", async (req, res) => {
       .input("pageno", sql.NVarChar(50), "")
       .input("Err", sql.NVarChar(50), "0")
       .execute("A_SP_FOR_AreaMaster");
+
     const err = normalizeText(
       result.recordset?.[0]?.err ?? result.recordset?.[0]?.Err,
     );
+
     if (err && err !== "0" && !err.toLowerCase().startsWith("save")) {
       return res.status(400).json({ success: false, message: err });
     }
+
     return res.json({ success: true, message: "Area added." });
   } catch (error) {
     console.error("BOOKING DOCKET AREA INSERT ERROR:", error.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "Unable to add area." });
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to add area.",
+    });
   }
 });
 
@@ -384,15 +440,18 @@ router.post("/get-state-list", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
     if (!context) return;
+
     const result = await createDocketRequest(context.pool, "state", {}).execute(
       "A_SP_FOR_Docket_Mod",
     );
+
     return res.json({
       states: result.recordsets?.[0] || [],
       pa_value: result.recordsets?.[1]?.[0]?.pa_10 ?? "",
     });
   } catch (error) {
     console.error("BOOKING DOCKET STATE LIST ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load states.",
@@ -404,15 +463,18 @@ router.post("/get-model-list", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
     if (!context) return;
+
     const result = await context.pool.request().query(`
       SELECT sp_202 AS value, sp_207 AS label
       FROM rh_sp_20
       WHERE sp_202 IS NOT NULL AND sp_207 IS NOT NULL
       ORDER BY sp_207 ASC
     `);
+
     return res.json(result.recordset || []);
   } catch (error) {
     console.error("BOOKING DOCKET MODEL LIST ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load vehicle models.",
@@ -424,6 +486,7 @@ router.post("/get-partname-list", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
     if (!context) return;
+
     const result = await context.pool
       .request()
       .input("category", sql.NVarChar(50), normalizeText(req.body.category))
@@ -435,9 +498,11 @@ router.post("/get-partname-list", async (req, res) => {
         WHERE rh_sp_75.sp_752 = @category
         ORDER BY ac_37 ASC
       `);
+
     return res.json(result.recordset || []);
   } catch (error) {
     console.error("BOOKING DOCKET PART LIST ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load accessory parts.",
@@ -449,6 +514,7 @@ router.post("/get-part-detail", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
     if (!context) return;
+
     const result = await context.pool
       .request()
       .input("partunq", sql.NVarChar(50), normalizeText(req.body.partunq))
@@ -458,9 +524,11 @@ router.post("/get-part-detail", async (req, res) => {
         FROM rh_ac_3
         WHERE ac_32 = @partunq
       `);
+
     return res.json({ data: result.recordset?.[0] || null });
   } catch (error) {
     console.error("BOOKING DOCKET PART DETAIL ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load accessory part details.",
@@ -472,15 +540,18 @@ router.post("/get-sc-list", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
     if (!context) return;
+
     const result = await context.pool.request().query(`
       SELECT mcm_14 AS value, mcm_15 AS label
       FROM rh_mcm_1
       WHERE mcm_39 = 'SC'
       ORDER BY mcm_36
     `);
+
     return res.json(result.recordset || []);
   } catch (error) {
     console.error("BOOKING DOCKET SALES CONSULTANTS ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load sales consultants.",
@@ -492,6 +563,7 @@ router.post("/get-scheme-type-list", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
     if (!context) return;
+
     const result = await context.pool
       .request()
       .input("model", sql.NVarChar(100), normalizeText(req.body.model)).query(`
@@ -500,9 +572,11 @@ router.post("/get-scheme-type-list", async (req, res) => {
         WHERE sp_555 IS NOT NULL AND sp_548 = @model
         ORDER BY sp_555
       `);
+
     return res.json(result.recordset || []);
   } catch (error) {
     console.error("BOOKING DOCKET SCHEME TYPES ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load scheme types.",
@@ -514,6 +588,7 @@ router.post("/get-scheme-name-list", async (req, res) => {
   try {
     const context = await getRequestContext(req, res);
     if (!context) return;
+
     const result = await context.pool
       .request()
       .input(
@@ -527,9 +602,11 @@ router.post("/get-scheme-name-list", async (req, res) => {
         WHERE sp_555 = @schemeType AND sp_548 = @model
         ORDER BY sp_553
       `);
+
     return res.json(result.recordset || []);
   } catch (error) {
     console.error("BOOKING DOCKET SCHEME NAMES ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load scheme names.",
@@ -540,16 +617,24 @@ router.post("/get-scheme-name-list", async (req, res) => {
 router.post("/save-docket-p4", async (req, res) => {
   const context = await getRequestContext(req, res);
   if (!context) return;
+
   const docketId = normalizeText(req.body.sp_905);
+
   if (!docketId) {
-    return res.status(400).json({ err: "1", msg: "Docket ID is required." });
+    return res.status(400).json({
+      err: "1",
+      msg: "Docket ID is required.",
+    });
   }
+
   const rows = Array.isArray(req.body.grid) ? req.body.grid : [];
   const transaction = new sql.Transaction(context.pool);
   let transactionStarted = false;
+
   try {
     await transaction.begin();
     transactionStarted = true;
+
     const updateResult = await createDocketRequest(transaction, "update_p4", {
       sp_905: docketId,
       sp_752: req.body.pkgprice,
@@ -559,9 +644,11 @@ router.post("/save-docket-p4", async (req, res) => {
       sp_845: req.body.pkg_totalamt,
       sp_846: req.body.oth_pkg_tbamt || 0,
     }).execute("A_SP_FOR_Docket_Mod");
+
     const updateError = normalizeText(
       updateResult.recordset?.[0]?.err ?? updateResult.recordset?.[0]?.Err,
     );
+
     if (updateError && updateError !== "0") {
       throw new Error(updateError);
     }
@@ -581,7 +668,11 @@ router.post("/save-docket-p4", async (req, res) => {
     }
 
     await transaction.commit();
-    return res.json({ err: "0", msg: "Accessories saved." });
+
+    return res.json({
+      err: "0",
+      msg: "Accessories saved.",
+    });
   } catch (error) {
     if (transactionStarted) {
       try {
@@ -593,37 +684,42 @@ router.post("/save-docket-p4", async (req, res) => {
         );
       }
     }
+
     console.error("BOOKING DOCKET P4 SAVE ERROR:", error.message);
-    return res
-      .status(500)
-      .json({ err: "1", msg: "Unable to save accessories." });
+
+    return res.status(500).json({
+      err: "1",
+      msg: "Unable to save accessories.",
+    });
   }
 });
 
 async function loadDocketAccessories(pool, docketId) {
   const [mainResult, childResult] = await Promise.all([
     pool.request().input("docketId", sql.NVarChar(50), docketId).query(`
-        SELECT TOP 1
-          sp_841 AS pkg_package,
-          sp_842 AS pkg_amt,
-          sp_844 AS pkg_discamt,
-          sp_845 AS pkg_totalamt,
-          sp_846 AS oth_pkg_tbamt
-        FROM rh_sp_73
-        WHERE sp_732 = @docketId
-      `),
+      SELECT TOP 1
+        sp_841 AS pkg_package,
+        sp_842 AS pkg_amt,
+        sp_844 AS pkg_discamt,
+        sp_845 AS pkg_totalamt,
+        sp_846 AS oth_pkg_tbamt
+      FROM rh_sp_73
+      WHERE sp_732 = @docketId
+    `),
+
     pool.request().input("docketId", sql.NVarChar(50), docketId).query(`
-        SELECT
-          sp_73_2_2 AS partunq,
-          sp_73_2_3 AS partno,
-          sp_73_2_4 AS qty,
-          sp_73_2_5 AS mrp,
-          sp_73_2_6 AS total
-        FROM rh_sp_73_2_child
-        WHERE sp_73_2_1 = @docketId
-        ORDER BY sp_73_2_3
-      `),
+      SELECT
+        sp_73_2_2 AS partunq,
+        sp_73_2_3 AS partno,
+        sp_73_2_4 AS qty,
+        sp_73_2_5 AS mrp,
+        sp_73_2_6 AS total
+      FROM rh_sp_73_2_child
+      WHERE sp_73_2_1 = @docketId
+      ORDER BY sp_73_2_3
+    `),
   ]);
+
   return {
     data: mainResult.recordset?.[0] || {},
     grid: childResult.recordset || [],
@@ -635,19 +731,28 @@ for (const action of ["edit-p4", "view-p4"]) {
     try {
       const context = await getRequestContext(req, res);
       if (!context) return;
+
       const docketId = normalizeText(req.body.sp_732);
+
       if (!docketId) {
-        return res
-          .status(400)
-          .json({ err: "1", msg: "Docket ID is required." });
+        return res.status(400).json({
+          err: "1",
+          msg: "Docket ID is required.",
+        });
       }
+
       const data = await loadDocketAccessories(context.pool, docketId);
-      return res.json({ err: "0", ...data });
+
+      return res.json({
+        err: "0",
+        ...data,
+      });
     } catch (error) {
       console.error(
         `BOOKING DOCKET ${action.toUpperCase()} ERROR:`,
         error.message,
       );
+
       return res.status(500).json({
         err: "1",
         msg: "Unable to load docket accessories.",
@@ -658,12 +763,17 @@ for (const action of ["edit-p4", "view-p4"]) {
 
 router.post("/upload-file", upload.single("file"), async (req, res) => {
   if (!decodeToken(req)) {
-    return res.status(401).json({ success: false, message: "Unauthorized" });
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized",
+    });
   }
+
   if (!req.file) {
-    return res
-      .status(400)
-      .json({ success: false, message: "A file is required." });
+    return res.status(400).json({
+      success: false,
+      message: "A file is required.",
+    });
   }
 
   const directoryByType = {
@@ -672,8 +782,10 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
     gst: "gst",
     commitment: "commitment",
   };
+
   const subdirectory =
     directoryByType[normalizeText(req.body.docType).toLowerCase()] || "others";
+
   const uploadDirectory = path.join(
     __dirname,
     "..",
@@ -681,15 +793,21 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
     "booking-docket-files",
     subdirectory,
   );
+
   const extension = path
     .extname(path.basename(req.file.originalname))
     .slice(0, 16);
+
   const filename = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}${extension}`;
   const filePath = path.join(uploadDirectory, filename);
 
   try {
     await fs.promises.mkdir(uploadDirectory, { recursive: true });
-    await fs.promises.writeFile(filePath, req.file.buffer, { flag: "wx" });
+
+    await fs.promises.writeFile(filePath, req.file.buffer, {
+      flag: "wx",
+    });
+
     return res.json({
       err: "0",
       filePath: `/uploads/booking-docket-files/${subdirectory}/${filename}`,
@@ -697,36 +815,53 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
     });
   } catch (error) {
     console.error("BOOKING DOCKET FILE UPLOAD ERROR:", error.message);
-    return res
-      .status(500)
-      .json({ success: false, message: "File upload failed." });
+
+    return res.status(500).json({
+      success: false,
+      message: "File upload failed.",
+    });
   }
 });
 
 router.post("/:action", async (req, res) => {
   const decoded = decodeToken(req);
-  if (!decoded)
-    return res.status(401).json({ success: false, message: "Unauthorized" });
-  const databaseName = getDatabaseName(decoded);
-  if (!databaseName) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Database not found in token." });
+
+  if (!decoded) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized",
+    });
   }
+
+  const databaseName = getDatabaseName(decoded);
+
+  if (!databaseName) {
+    return res.status(400).json({
+      success: false,
+      message: "Database not found in token.",
+    });
+  }
+
   const action = req.params.action;
   const operation = SP_ACTIONS[action];
+
   if (!operation) {
-    return res
-      .status(404)
-      .json({ success: false, message: "Unknown docket operation." });
+    return res.status(404).json({
+      success: false,
+      message: "Unknown docket operation.",
+    });
   }
 
   try {
     const pool = await openPool(databaseName);
+
     const result = await createDocketRequest(
       pool,
       operation.what,
-      { ...req.body, userId: decoded.userId || "" },
+      {
+        ...req.body,
+        userId: decoded.userId || "",
+      },
       operation.aliases,
     ).execute("A_SP_FOR_Docket_Mod");
 
@@ -737,10 +872,12 @@ router.post("/:action", async (req, res) => {
       const first = result.recordset?.[0] || {};
       const docketId = normalizeText(first.err ?? first.Err);
       const customerId = normalizeText(first.err1 ?? first.Err1);
+
       const isGuid =
         /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
           docketId,
         );
+
       if (!isGuid) {
         return res.status(409).json({
           success: false,
@@ -748,6 +885,7 @@ router.post("/:action", async (req, res) => {
             docketId || "The stored procedure did not return a docket ID.",
         });
       }
+
       return res.json({
         success: true,
         docket_unqid: docketId,
@@ -760,13 +898,18 @@ router.post("/:action", async (req, res) => {
     if (action === "update-docket-p1") {
       const first = result.recordset?.[0] || {};
       const docketId = normalizeText(first.err ?? first.Err);
+
       if (!docketId) {
         return res.status(409).json({
           success: false,
           message: "The stored procedure did not confirm the docket update.",
         });
       }
-      return res.json({ success: true, docket_unqid: docketId });
+
+      return res.json({
+        success: true,
+        docket_unqid: docketId,
+      });
     }
 
     if (
@@ -777,7 +920,10 @@ router.post("/:action", async (req, res) => {
         "save-docket-p6",
       ].includes(action)
     ) {
-      return res.json({ success: true, message: "Step saved." });
+      return res.json({
+        success: true,
+        message: "Step saved.",
+      });
     }
 
     return res.json(formatResult(action, operation.response, result));
@@ -786,6 +932,7 @@ router.post("/:action", async (req, res) => {
       `BOOKING DOCKET ${action.toUpperCase()} ERROR:`,
       error.message,
     );
+
     return res.status(500).json({
       success: false,
       message: `Unable to complete docket operation: ${action}.`,
