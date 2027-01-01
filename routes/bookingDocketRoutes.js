@@ -1001,6 +1001,39 @@ router.post("/save-scheme-child", async (req, res) => {
   }
 });
 
+// Delete all scheme rows for a docket before re-inserting (prevents duplicates on re-save)
+router.post("/delete-schemes", async (req, res) => {
+  try {
+    const context = await getRequestContext(req, res);
+    if (!context) return;
+
+    const docketId = normalizeText(req.body.sp_73_3_1);
+
+    if (!docketId) {
+      return res.status(400).json({
+        success: false,
+        message: "Docket ID is required.",
+      });
+    }
+
+    await context.pool
+      .request()
+      .input("docketId", docketId)
+      .query("DELETE FROM rh_sp_73_child_3 WHERE sp_73_3_1 = @docketId");
+
+    return res.json({
+      success: true,
+      message: "Schemes deleted successfully.",
+    });
+  } catch (error) {
+    console.error("DELETE SCHEMES ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Unable to delete schemes.",
+    });
+  }
+});
+
 router.post("/:action", async (req, res) => {
   const decoded = decodeToken(req);
 
