@@ -97,7 +97,6 @@ const SP_ACTIONS = {
       fuel: "sp_762",
       state: "sp_859",
       rtoCity: "sp_839",
-      vehicleOwnStatus: "sp_vehicle_status",
     },
     response: "first",
   },
