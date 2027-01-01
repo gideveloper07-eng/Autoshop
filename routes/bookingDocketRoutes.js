@@ -351,6 +351,22 @@ function formatResult(action, mode, result) {
   const rows = result.recordset || [];
   const first = rows[0] || null;
 
+  // HPN and HPN Branch dropdown mapping
+  // Stored procedure:
+  // value = Name
+  // data  = GUID
+  //
+  // Flutter:
+  // value = GUID
+  // label = Name
+
+  if (action === "get-hpn-list" || action === "get-hpn-branch-list") {
+    return rows.map((row) => ({
+      value: normalizeText(row.data),
+      label: normalizeText(row.value),
+    }));
+  }
+
   switch (mode) {
     case "first":
       return first || {};
@@ -363,6 +379,7 @@ function formatResult(action, mode, result) {
 
     case "scHierarchy": {
       const recordsets = result.recordsets || [];
+
       const valueAt = (index, key) => {
         const row = recordsets[index]?.[0];
         if (!row) return "";
@@ -370,10 +387,12 @@ function formatResult(action, mode, result) {
         const entry = Object.entries(row).find(
           ([name]) => name.toLowerCase() === key.toLowerCase(),
         );
+
         return normalizeText(entry?.[1]);
       };
 
       const manager = valueAt(3, "HEAD");
+
       return {
         err: "0",
         sc: valueAt(1, "sc"),
