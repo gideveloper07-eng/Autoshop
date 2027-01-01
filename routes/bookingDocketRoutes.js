@@ -939,6 +939,68 @@ router.post("/upload-file", upload.single("file"), async (req, res) => {
   }
 });
 
+// Dedicated route for saving Step 2 scheme records
+router.post("/save-scheme-child", async (req, res) => {
+  try {
+    const context = await getRequestContext(req, res);
+    if (!context) return;
+
+    const docketId = normalizeText(req.body.sp_73_3_1);
+    const schemeType = normalizeText(req.body.sp_73_3_4);
+    const schemeName = normalizeText(req.body.sp_73_3_5);
+    const schemeAmount = normalizeText(req.body.sp_73_3_6);
+    const schemeId = normalizeText(req.body.sp_73_3_7);
+
+    if (!docketId) {
+      return res.status(400).json({
+        success: false,
+        message: "Docket ID is required.",
+      });
+    }
+
+    if (!schemeType || !schemeName || !schemeId) {
+      return res.status(400).json({
+        success: false,
+        message: "Scheme type, name and ID are required.",
+      });
+    }
+
+    const schemePayload = {
+      sp_73_3_1: docketId,
+      sp_73_3_4: schemeType,
+      sp_73_3_5: schemeName,
+      sp_73_3_6: schemeAmount,
+      sp_73_3_7: schemeId,
+    };
+
+    console.log("SCHEME DATABASE:", context.pool.config.database);
+
+    console.log("SCHEME PAYLOAD:", schemePayload);
+
+    const result = await createDocketRequest(
+      context.pool,
+      "addschemetochild",
+      schemePayload,
+    ).execute("A_SP_FOR_Docket_Mod");
+
+    console.log("SCHEME ROWS AFFECTED:", result.rowsAffected);
+
+    return res.json({
+      success: true,
+      message: "Scheme saved successfully.",
+      docketId: docketId,
+      rowsAffected: result.rowsAffected || [],
+    });
+  } catch (error) {
+    console.error("SAVE SCHEME CHILD ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Unable to save scheme.",
+    });
+  }
+});
+
 router.post("/:action", async (req, res) => {
   const decoded = decodeToken(req);
 
