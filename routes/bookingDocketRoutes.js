@@ -120,6 +120,7 @@ const SP_ACTIONS = {
       vehiclecc: "sp_20_28",
       rtotype: "rtotype",
       rtostate: "sp_82_3_1",
+      fuel: "sp_82_5_1",
     },
     response: "dataRows",
   },
@@ -1081,7 +1082,7 @@ router.post("/:action", async (req, res) => {
     // sp_817 = insurance company GUID, sp_467 = booking date,
     // sp_470 = vehicle model GUID.
     const procedureName =
-      action === "get-insurance-calculation"
+      action === "get-insurance-calculation" || action === "rto-calculation"
         ? "A_SP_FOR_Challan_new_mode"
         : "A_SP_FOR_Docket_Mod";
 
