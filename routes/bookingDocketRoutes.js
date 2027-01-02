@@ -105,7 +105,11 @@ const SP_ACTIONS = {
   "get-insurance-company": { what: "inscmpydata", response: "rows" },
   "get-insurance-calculation": {
     what: "inscmpycalculation",
-    aliases: { company: "sp_911", date: "sp_737" },
+    aliases: {
+      company: "sp_817",
+      date: "sp_467",
+      model: "sp_470",
+    },
     response: "dataRows",
   },
   "rto-calculation": {
@@ -183,7 +187,13 @@ const LONG_SP_FIELDS = new Set([
   "sp_934",
 ]);
 
-const SQL_DATE_FIELDS = new Set(["sp_737", "sp_760", "sp_766", "sp_767"]);
+const SQL_DATE_FIELDS = new Set([
+  "sp_467",
+  "sp_737",
+  "sp_760",
+  "sp_766",
+  "sp_767",
+]);
 
 class InvalidDocketDateError extends Error {
   constructor(field) {
@@ -1066,6 +1076,15 @@ router.post("/:action", async (req, res) => {
   try {
     const pool = await openPool(databaseName);
 
+    // Insurance master calculation belongs to the legacy Challan procedure,
+    // not A_SP_FOR_Docket_Mod. Keep the original C# parameter contract:
+    // sp_817 = insurance company GUID, sp_467 = booking date,
+    // sp_470 = vehicle model GUID.
+    const procedureName =
+      action === "get-insurance-calculation"
+        ? "A_SP_FOR_Challan_new_mode"
+        : "A_SP_FOR_Docket_Mod";
+
     const result = await createDocketRequest(
       pool,
       operation.what,
@@ -1074,7 +1093,7 @@ router.post("/:action", async (req, res) => {
         userId: decoded.userId || "",
       },
       operation.aliases,
-    ).execute("A_SP_FOR_Docket_Mod");
+    ).execute(procedureName);
 
     // insert_p1 returns the new docket GUID in `err` and the customer GUID
     // separately in `err1`. A duplicate customer name is returned as text in
